@@ -27,6 +27,7 @@ import { findAvailable, type LoadedExtensions, loadExtensions } from './extensio
 import { describePurge, previewPurge, purgeExtension, purgeTarget } from './extensions/purge.ts';
 import { beat, HEARTBEAT_MS } from './heartbeat.ts';
 import { createHttpApp, loadedWeb, OPENAPI_INFO } from './http/app.ts';
+import { displayImageOrigins } from './http/display-image-origins.ts';
 import { publicOpenApiDocument } from './http/public/index.ts';
 import { createRealtimeHub, realtimeGuard } from './http/realtime.ts';
 import { mountSpa } from './http/static.ts';
@@ -169,7 +170,8 @@ async function serveCommand(distrust: DistrustResult) {
 				return hub.events(actor ?? { kind: 'system', source: 'anonymous' });
 			}),
 		);
-		if (config.webDir) mountSpa(app, config.webDir, extensions);
+		if (config.webDir)
+			mountSpa(app, config.webDir, extensions, () => displayImageOrigins(kernel.ctx.db));
 		else logger.warn({}, 'FAMOS_WEB_DIR not set; serving the API only');
 
 		const sockets = new WebSocketServer({ noServer: true });

@@ -20,8 +20,20 @@ export const SHARED_MODULES_FILE = '_app/shared-modules.json';
  * (`apps/web/scripts/compress-build.mjs`); a client that accepts one gets it as it is. The shell is
  * small, so it is sent plain.
  */
-// biome-ignore lint/suspicious/noExplicitAny: works with any Hono env.
-export function mountSpa(app: Hono<any>, webDir: string, loaded: LoadedWeb): void {
+/**
+ * Resolves the extra image origins a display may load from, as a validated space-separated string.
+ * Called on each full page load (the shell is served rarely), so a newly connected photo source
+ * takes effect without a restart. Defaults to `FAMOS_EXTRA_IMG_SRC` alone.
+ */
+export type ImageOriginsResolver = () => Promise<string> | string;
+
+export function mountSpa(
+	// biome-ignore lint/suspicious/noExplicitAny: works with any Hono env.
+	app: Hono<any>,
+	webDir: string,
+	loaded: LoadedWeb,
+	imgOrigins: ImageOriginsResolver = () => extraImageSources(),
+): void {
 	mountExtensionAssets(app, loaded.packages);
 	app.use('/_app/immutable/*', async (c, next) => {
 		await next();
@@ -36,16 +48,23 @@ export function mountSpa(app: Hono<any>, webDir: string, loaded: LoadedWeb): voi
 	app.use('*', (c, next) => (isShellPath(c.req.path) ? next() : files(c, next)));
 
 	const shared = readSharedModules(webDir, loaded);
-	let shell: { html: string; csp: string } | undefined;
+	let shellHtml: string | undefined;
+	// The policy varies only by the image origins, which change rarely: one entry per distinct set.
+	const cspByOrigins = new Map<string, string>();
 	app.get('*', async (c, next) => {
 		if (isNotShell(c.req.path)) return next();
-		if (!shell) {
+		if (!shellHtml) {
 			const raw = await readFile(join(webDir, 'index.html'), 'utf8');
-			const html = injectShell(raw, loaded, shared);
-			shell = { html, csp: contentSecurityPolicy(html) };
+			shellHtml = injectShell(raw, loaded, shared);
 		}
-		c.header('content-security-policy', shell.csp);
-		return c.html(shell.html);
+		const extraImg = await imgOrigins();
+		let csp = cspByOrigins.get(extraImg);
+		if (csp === undefined) {
+			csp = contentSecurityPolicy(shellHtml, extraImg);
+			cspByOrigins.set(extraImg, csp);
+		}
+		c.header('content-security-policy', csp);
+		return c.html(shellHtml);
 	});
 }
 
@@ -196,28 +215,31 @@ export function mountExtensionAssets(app: Hono<any>, packages: readonly WebPacka
  * Svelte sets style attributes and components carry their own styles; images allow blob: for
  * local previews (share page) and data: for small icons.
  */
+/** A whole http(s) origin (`https://immich.example`, with an optional port), never a path. */
+const IMG_ORIGIN = /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/;
+
 /**
- * Extra origins allowed to serve images, from `FAMOS_EXTRA_IMG_SRC` (space-separated http(s)
- * origins). An extension that shows photos from a server the family runs (such as Immich) needs
- * the display to load them directly, which the default `img-src 'self'` forbids. Only whole
- * origins pass (`https://immich.example`), never a bare scheme or a path; anything else is dropped.
+ * Keeps only whole http(s) origins from a space-separated list. Extra image origins let a display
+ * load photos from a server the family runs (such as Immich), which the default `img-src 'self'`
+ * forbids; a bare scheme, a path or anything malformed is dropped so one setting cannot widen the
+ * policy to everything.
  */
 export function extraImageSources(raw = process.env.FAMOS_EXTRA_IMG_SRC): string {
 	if (!raw) return '';
 	return raw
 		.split(/\s+/)
-		.filter((origin) => /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(origin))
+		.filter((origin) => IMG_ORIGIN.test(origin))
 		.join(' ');
 }
 
-export function contentSecurityPolicy(html: string): string {
+/** The Content-Security-Policy for the shell, allowing `extraImg` (space-separated) image origins. */
+export function contentSecurityPolicy(html: string, extraImg = extraImageSources()): string {
 	const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
 		([, body]) =>
 			`'sha256-${createHash('sha256')
 				.update(body ?? '')
 				.digest('base64')}'`,
 	);
-	const extraImg = extraImageSources();
 	return [
 		"default-src 'self'",
 		`script-src 'self' ${hashes.join(' ')}`.trim(),

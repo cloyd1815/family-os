@@ -19,7 +19,13 @@ export const loadWeather = (): Promise<Weather> =>
 		unwrap(await api.GET('/api/v1/ambient/weather')),
 	);
 
-export const photoUrl = (id: string) => `/api/v1/ambient/photos/${encodeURIComponent(id)}`;
+/**
+ * Where to load a slideshow photo. An uploaded photo is an id fetched from this extension; an
+ * external photo (from a source such as Immich) is an absolute http(s) URL the display loads
+ * directly, passed through unchanged.
+ */
+export const photoUrl = (id: string) =>
+	/^https?:\/\//i.test(id) ? id : `/api/v1/ambient/photos/${encodeURIComponent(id)}`;
 
 /** The photo of the day (same month, another year), or null when there is none. */
 export const loadPhotoOfToday = async (): Promise<{ id: string; month: string } | null> =>

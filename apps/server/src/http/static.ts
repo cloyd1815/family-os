@@ -196,6 +196,20 @@ export function mountExtensionAssets(app: Hono<any>, packages: readonly WebPacka
  * Svelte sets style attributes and components carry their own styles; images allow blob: for
  * local previews (share page) and data: for small icons.
  */
+/**
+ * Extra origins allowed to serve images, from `FAMOS_EXTRA_IMG_SRC` (space-separated http(s)
+ * origins). An extension that shows photos from a server the family runs (such as Immich) needs
+ * the display to load them directly, which the default `img-src 'self'` forbids. Only whole
+ * origins pass (`https://immich.example`), never a bare scheme or a path; anything else is dropped.
+ */
+export function extraImageSources(raw = process.env.FAMOS_EXTRA_IMG_SRC): string {
+	if (!raw) return '';
+	return raw
+		.split(/\s+/)
+		.filter((origin) => /^https?:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(origin))
+		.join(' ');
+}
+
 export function contentSecurityPolicy(html: string): string {
 	const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
 		([, body]) =>
@@ -203,11 +217,12 @@ export function contentSecurityPolicy(html: string): string {
 				.update(body ?? '')
 				.digest('base64')}'`,
 	);
+	const extraImg = extraImageSources();
 	return [
 		"default-src 'self'",
 		`script-src 'self' ${hashes.join(' ')}`.trim(),
 		"style-src 'self' 'unsafe-inline'",
-		"img-src 'self' data: blob:",
+		`img-src 'self' data: blob:${extraImg ? ` ${extraImg}` : ''}`,
 		"connect-src 'self'",
 		"font-src 'self'",
 		"worker-src 'self'",

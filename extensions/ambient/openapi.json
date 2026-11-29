@@ -921,7 +921,7 @@
 			},
 			"get": {
 				"operationId": "ambient.listPhotos",
-				"summary": "Shuffled ids of the uploaded display photos (at most 200)",
+				"summary": "Shuffled photos for the slideshow (uploads and external sources; at most 200)",
 				"tags": [
 					"ambient"
 				],
@@ -932,7 +932,7 @@
 				],
 				"responses": {
 					"200": {
-						"description": "Shuffled ids of the uploaded display photos (at most 200)",
+						"description": "Shuffled photos for the slideshow (uploads and external sources; at most 200)",
 						"content": {
 							"application/json": {
 								"schema": {

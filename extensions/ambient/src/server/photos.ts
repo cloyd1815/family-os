@@ -1,4 +1,5 @@
 import {
+	type DbExecutor,
 	defineAction,
 	defineJob,
 	defineRoute,
@@ -16,6 +17,7 @@ import {
 	PHOTO_MAX_SIDE,
 	PhotoIdSchema,
 	PhotoListSchema,
+	SetExternalPhotosInputSchema,
 	StoredPhotoSchema,
 } from '../contract/index.ts';
 import { ambientManage, ambientPhotos } from './capabilities.ts';
@@ -181,18 +183,71 @@ export const listLibrary = defineRoute({
 	},
 });
 
+/** The external photo URLs every source has contributed (Immich and the like). */
+export async function externalUrls(db: DbExecutor): Promise<string[]> {
+	const rows = await tables(db).selectFrom('ambient_external_photos').select('data').execute();
+	const urls: string[] = [];
+	for (const row of rows) {
+		try {
+			const parsed = JSON.parse(row.data);
+			if (Array.isArray(parsed))
+				for (const url of parsed) if (typeof url === 'string') urls.push(url);
+		} catch {
+			// A corrupt row contributes nothing rather than breaking the slideshow.
+		}
+	}
+	return urls;
+}
+
+/**
+ * Replaces all of one source's external photos at once (an empty list removes the source). Another
+ * extension that shows photos from a server the family runs (such as Immich) calls this; it names
+ * the action in its manifest's `calls` and runs it as the system actor from a background job.
+ */
+export const setExternalPhotos = defineAction({
+	id: 'ambient.setExternalPhotos',
+	title: 'Set an external source of slideshow photos',
+	input: SetExternalPhotosInputSchema,
+	output: z.object({ count: z.number().int() }),
+	requires: ambientManage.id,
+	approval: 'never',
+	// Plumbing: another extension's job calls it as the system actor; it has no HTTP route and is
+	// never offered to apps or the AI.
+	expose: 'internal',
+	async run(uow, { source, urls }) {
+		const now = uow.clock.now();
+		if (urls.length === 0) {
+			await tables(uow.db)
+				.deleteFrom('ambient_external_photos')
+				.where('source', '=', source)
+				.execute();
+			return { count: 0 };
+		}
+		const data = JSON.stringify(urls);
+		await tables(uow.db)
+			.insertInto('ambient_external_photos')
+			.values({ source, data, updated_at: now })
+			.onConflict((oc) => oc.column('source').doUpdateSet({ data, updated_at: now }))
+			.execute();
+		return { count: urls.length };
+	},
+});
+
 export const listPhotos = defineRoute({
 	method: 'get',
 	path: '/photos',
 	operationId: 'ambient.listPhotos',
-	summary: 'Shuffled ids of the uploaded display photos (at most 200)',
+	summary: 'Shuffled photos for the slideshow (uploads and external sources; at most 200)',
 	requires: ambientPhotos.id,
 	response: PhotoListSchema,
 	async handle(ctx) {
 		const { settings } = await loadSettings(ctx.db);
 		const rows = await tables(ctx.db).selectFrom('ambient_photos').select('id').execute();
+		// Uploaded photos are ids fetched at /photos/{id}; external photos are absolute URLs the
+		// display loads directly (the slideshow's photoUrl passes an http(s) URL through as-is).
+		const items = [...rows.map((r) => r.id), ...(await externalUrls(ctx.db))];
 		return {
-			ids: shuffle(rows.map((r) => r.id)).slice(0, MAX_PHOTOS),
+			ids: shuffle(items).slice(0, MAX_PHOTOS),
 			timing: settings.timing,
 		};
 	},

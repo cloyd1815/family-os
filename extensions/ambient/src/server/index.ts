@@ -14,6 +14,7 @@ import {
 	getPhoto,
 	listLibrary,
 	listPhotos,
+	setExternalPhotos,
 	uploadPhoto,
 } from './photos.ts';
 import { getSettings, updateTiming, updateWeather } from './settings.ts';
@@ -30,7 +31,7 @@ export default defineExtension({
 	manifest: pkg.famos,
 	messages: { en, tr, de, es, nl },
 	migrations,
-	actions: [addPhoto, deletePhoto, updateWeather, updateTiming],
+	actions: [addPhoto, deletePhoto, setExternalPhotos, updateWeather, updateTiming],
 	jobs: [deleteFileJob],
 	// `/photos/today` before `/photos/{photoId}`: routes match in this order.
 	routes: [

@@ -100,6 +100,46 @@ export const PhotoListSchema = z.object({
 });
 export type PhotoList = z.infer<typeof PhotoListSchema>;
 
+/**
+ * External photos another extension feeds into the slideshow (such as an Immich album). They are
+ * http(s) URLs a display loads directly; no file is stored here for them. `listPhotos` mixes them
+ * in with the uploaded library, and the slideshow loads a URL as-is instead of `/photos/{id}`.
+ */
+
+/** A source of external photos, named by the id of the extension that contributes them. */
+export const ExternalPhotoSourceSchema = z
+	.string()
+	.regex(/^[a-z][a-z0-9_]{0,49}$/, 'A source is a short lower-case id');
+export type ExternalPhotoSource = z.infer<typeof ExternalPhotoSourceSchema>;
+
+const isWebUrl = (value: string): boolean => {
+	try {
+		const url = new URL(value);
+		return url.protocol === 'http:' || url.protocol === 'https:';
+	} catch {
+		return false;
+	}
+};
+
+/** One external photo: an http(s) URL. */
+export const ExternalPhotoUrlSchema = z
+	.string()
+	.max(2000)
+	.refine(isWebUrl, 'Not an http or https URL');
+
+/** The most external photos one source may contribute (the display itself is capped by MAX_PHOTOS). */
+export const MAX_EXTERNAL_PHOTOS = 500;
+
+/** What `ambient.setExternalPhotos` replaces: all of one source's slideshow photos at once. */
+export const SetExternalPhotosInputSchema = z.object({
+	source: ExternalPhotoSourceSchema,
+	urls: z.array(ExternalPhotoUrlSchema).max(MAX_EXTERNAL_PHOTOS),
+});
+export type SetExternalPhotosInput = z.infer<typeof SetExternalPhotosInputSchema>;
+
+/** The id of the action another extension calls to feed the slideshow (name it in `calls`). */
+export const SET_EXTERNAL_PHOTOS_ACTION = 'ambient.setExternalPhotos';
+
 /** One hour of the forecast; `at` is the instant the hour starts (epoch ms). */
 export const ForecastHourSchema = z.object({
 	at: z.number(),

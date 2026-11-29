@@ -24,6 +24,17 @@ export type AmbientTables = {
 		uploaded_by: string | null;
 		created_at: number;
 	};
+	/**
+	 * Photos another extension contributes (such as an Immich album), kept as a JSON array of
+	 * http(s) URLs a display loads directly: one row per source. No file is stored here for them.
+	 */
+	ambient_external_photos: {
+		/** The source's id (an extension id, e.g. `immich`). */
+		source: string;
+		/** A JSON array of http(s) URLs. */
+		data: string;
+		updated_at: number;
+	};
 };
 
 export const migrations: Migrations = {
@@ -71,6 +82,17 @@ export const migrations: Migrations = {
 				.unique()
 				.on('ambient_photos')
 				.column('file_key')
+				.execute();
+		},
+	},
+	'0003_external_photos': {
+		async up(db) {
+			await db.schema
+				.createTable('ambient_external_photos')
+				.addColumn('source', 'text', (c) => c.primaryKey())
+				.addColumn('data', 'text', (c) => c.notNull())
+				.addColumn('updated_at', 'integer', (c) => c.notNull())
+				.modifyEnd(sql`strict`)
 				.execute();
 		},
 	},

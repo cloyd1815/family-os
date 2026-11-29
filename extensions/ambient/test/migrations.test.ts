@@ -3,7 +3,11 @@ import { sql } from 'kysely';
 import { expect, it } from 'vitest';
 import { migrations } from '../src/server/store.ts';
 
-const { '0002_photo_file_unique': _unique, ...before } = migrations;
+// Everything strictly before 0002, so the two shared-file photos exist when 0002 dedups them
+// (later migrations such as 0003 must not be applied first, or they would sort before 0002).
+const before = Object.fromEntries(
+	Object.entries(migrations).filter(([name]) => name < '0002_photo_file_unique'),
+);
 
 it('keeps the oldest photo of a file two photos shared, and refuses a new one', async () => {
 	const { db } = openDatabase({ path: ':memory:' });

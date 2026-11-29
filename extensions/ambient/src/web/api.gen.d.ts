@@ -45,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Shuffled ids of the uploaded display photos (at most 200) */
+        /** Shuffled photos for the slideshow (uploads and external sources; at most 200) */
         get: operations["ambient.listPhotos"];
         put?: never;
         /** Add a photo for displays (multipart: one JPEG, PNG or WebP image, at most 5 MB) */
@@ -492,7 +492,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Shuffled ids of the uploaded display photos (at most 200) */
+            /** @description Shuffled photos for the slideshow (uploads and external sources; at most 200) */
             200: {
                 headers: {
                     [name: string]: unknown;
